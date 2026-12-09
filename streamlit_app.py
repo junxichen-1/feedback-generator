@@ -203,12 +203,44 @@ def fetch_courses(child_name, system_config, token):
     return child_courses, None
 
 
+def parse_record_date(value):
+    """把记录中的日期字符串解析为 date 对象，无法解析时返回 None"""
+    if not value:
+        return None
+    text = str(value).strip()[:10]
+    try:
+        return datetime.strptime(text, "%Y-%m-%d").date()
+    except ValueError:
+        return None
+
+
+def filter_not_future(records, date_key):
+    """剔除日期晚于今天的记录（API 可能返回未来日期的预约/复习记录）；
+    日期为空或无法解析的记录无法判断，予以保留"""
+    today = datetime.now().date()
+    kept = []
+    for rec in records:
+        record_date = parse_record_date(rec.get(date_key))
+        if record_date is None or record_date <= today:
+            kept.append(rec)
+    return kept
+
+
 def generate_feedback(child_name, system_config, token, course_data):
     """生成正课反馈"""
     if not course_data:
         return None, "没有课程数据，请先获取当天课程"
 
-    latest = course_data[0]
+    # 日期核对：剔除开课日期晚于今天的记录（API 可能返回未来日期的预约）
+    today_str = datetime.now().strftime("%Y-%m-%d")
+    valid_courses = filter_not_future(course_data, "beginTime")
+    skipped = len(course_data) - len(valid_courses)
+    if skipped > 0:
+        add_log(f"已跳过 {skipped} 条晚于今天({today_str})的课程记录")
+    if not valid_courses:
+        return None, f"没有不晚于今天({today_str})的课程记录，无法生成反馈"
+
+    latest = valid_courses[0]
     aptm_id = latest["aptmId"]
     course_name = latest.get("courseName", "")
     course_type_id = latest.get("courseTypeId", "")
@@ -324,9 +356,15 @@ def fetch_forget_courses(child_name, system_config, token, student_id):
             "teacherName": r.get("teacherName") or "武杰",
         })
 
-    latest = result[0]
-    latest_acc = latest["accuracy"] if latest["accuracy"] is not None else 0
-    add_log(f"最新: 复习{latest['reviewWords']}个，遗忘{latest['scoreForgetNum']}个，正确率{int(latest_acc * 100)}%")
+    # 日志中的"最新"也排除晚于今天的记录，避免显示未来日期造成误判
+    display_records = filter_not_future(result, "forgetDate")
+    display_records.sort(key=lambda r: r.get("forgetDate") or "", reverse=True)
+    if display_records:
+        latest = display_records[0]
+        latest_acc = latest["accuracy"] if latest["accuracy"] is not None else 0
+        add_log(f"最新: 复习{latest['reviewWords']}个，遗忘{latest['scoreForgetNum']}个，正确率{int(latest_acc * 100)}%")
+    else:
+        add_log("所有抗遗忘记录日期均晚于今天，暂无可用于生成反馈的记录")
     return result, None
 
 
@@ -335,10 +373,21 @@ def generate_forget_feedback(child_name, forget_data):
     if not forget_data:
         return None, "没有抗遗忘课程数据，请先获取"
 
-    # 从最新记录开始找，跳过 review_words=0 且 accuracy=0 的无效记录
-    # 例如 entopia 会返回未来日期（如 2026-08-24）的空预约记录，所有数值字段都是 None
+    # 日期核对：剔除晚于今天的记录（entopia 会返回未来日期的空预约记录）
+    today_str = datetime.now().strftime("%Y-%m-%d")
+    valid_records = filter_not_future(forget_data, "forgetDate")
+    skipped = len(forget_data) - len(valid_records)
+    if skipped > 0:
+        add_log(f"已跳过 {skipped} 条晚于今天({today_str})的抗遗忘记录")
+    if not valid_records:
+        return None, f"没有不晚于今天({today_str})的抗遗忘记录，无法生成反馈"
+
+    # 按日期降序，确保从最新记录开始找
+    valid_records.sort(key=lambda r: r.get("forgetDate") or "", reverse=True)
+
+    # 跳过 review_words=0 且 accuracy=0 的无效记录
     latest = None
-    for rec in forget_data:
+    for rec in valid_records:
         rw = rec.get("reviewWords") if rec.get("reviewWords") is not None else 0
         acc = rec.get("accuracy") if rec.get("accuracy") is not None else 0
         if rw > 0 or acc > 0:
@@ -346,7 +395,7 @@ def generate_forget_feedback(child_name, forget_data):
             break
     if latest is None:
         # 所有记录都无效，至少用第一条保证不报错
-        latest = forget_data[0]
+        latest = valid_records[0]
         add_log("⚠ 所有记录均为无效数据(复习数和正确率都为0)，使用第一条")
 
     review_words = latest.get("reviewWords") if latest.get("reviewWords") is not None else 0
