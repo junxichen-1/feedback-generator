@@ -123,23 +123,42 @@ def make_headers(token, system_name=None):
     }
 
 
-def simulate_login():
-    """模拟entopia登录获取新token"""
+def simulate_login(system_name):
+    """模拟登录获取新token"""
     try:
-        login_url = "https://api6.entopia.cn/appLogin"
-        headers = {
-            "accept": "application/json, text/plain, */*",
-            "content-type": "application/json",
-            "domain": "app6.entopia.cn",
-            "origin": "https://app6.entopia.cn",
-            "referer": "https://app6.entopia.cn/",
-            "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.0.0 Safari/537.36 Edg/150.0.0.0",
-        }
-        payload = {
-            "account": "044373f80733bfaa8a5e0bd3aba0f82c2e8be246af17f3784728be76463a2862a5f5f207259b598d80ed13d332308c0bbe805cc657488842231a84d46c4746ac7336462fd08d0fea38fe2aec98431201a93485e9e25db6d21f52413065f1ef3b1a9df7a096160380d37075",
-            "hostname": "app6.entopia.cn",
-            "password": "04f7871e9588d756aa7f744f12e95f2b3695e85398a7437efab89760869ad7dd0bcf82d9f169a9ba11783477313c17e34692c0774aeee1170c7c5316d6839583c2f940c24240c8dc1443421ff1881592123671c9459f1089aa50f7abcae96a060148ae3bb959fd",
-        }
+        if system_name == "entopia":
+            login_url = "https://api6.entopia.cn/appLogin"
+            headers = {
+                "accept": "application/json, text/plain, */*",
+                "content-type": "application/json",
+                "domain": "app6.entopia.cn",
+                "origin": "https://app6.entopia.cn",
+                "referer": "https://app6.entopia.cn/",
+                "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.0.0 Safari/537.36 Edg/150.0.0.0",
+            }
+            payload = {
+                "account": "044373f80733bfaa8a5e0bd3aba0f82c2e8be246af17f3784728be76463a2862a5f5f207259b598d80ed13d332308c0bbe805cc657488842231a84d46c4746ac7336462fd08d0fea38fe2aec98431201a93485e9e25db6d21f52413065f1ef3b1a9df7a096160380d37075",
+                "hostname": "app6.entopia.cn",
+                "password": "04f7871e9588d756aa7f744f12e95f2b3695e85398a7437efab89760869ad7dd0bcf82d9f169a9ba11783477313c17e34692c0774aeee1170c7c5316d6839583c2f940c24240c8dc1443421ff1881592123671c9459f1089aa50f7abcae96a060148ae3bb959fd",
+            }
+        elif system_name == "yingxiaowu":
+            login_url = "https://yxw6-api.yingxiaowu.cn/appLogin"
+            headers = {
+                "accept": "application/json, text/plain, */*",
+                "content-type": "application/json",
+                "domain": "app.yingtuobang.com.cn",
+                "origin": "https://app.yingtuobang.com.cn",
+                "referer": "https://app.yingtuobang.com.cn/",
+                "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36 Edg/159.0.0.0",
+            }
+            payload = {
+                "account": "04128ae935c1cc8fd5536387bc15bde408482d464d031533bc87209bc02a1ecb68a965f10200b1a2a86bb23aedc95a8c80a73fdd77ae2eec0a3d72357a56fd3be70b0950a85e786c2e955483335f06d4aaf278fcb2e7632653b8cd9a820dd9ff6f6cbee1fde2c0e52e8849",
+                "hostname": "app.yingtuobang.com.cn",
+                "password": "045c1ee0a2e2311afe25e1de34170405285f9e9fef813136035b7a7b13d6ee3fee5229bcfdccfce70531bbff2f03f27dceb04e4fcfc8005706a51880598fe7fd45c3453d2f8236dc64edf1a0cf40e8f654c52be42c15d41688e80d77f5222a814da8b9b55778f9",
+            }
+        else:
+            return None
+
         resp = requests.post(login_url, json=payload, headers=headers, timeout=10)
         data = resp.json()
         if data.get("success") or data.get("code") == 200:
@@ -155,9 +174,7 @@ def simulate_login():
 
 
 def auto_refresh_token(system_name):
-    if system_name == "entopia":
-        return simulate_login()
-    return None
+    return simulate_login(system_name)
 
 
 def fetch_courses(child_name, system_config, token):
